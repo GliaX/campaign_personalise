@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "campaign_personalise"
+version = "0.1.0"
+description = "Per-recipient personalisation for ERPNext Email Campaigns"
+readme = "README.md"
+authors = [{ name = "Glia", email = "info@glia.org" }]
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["campaign_personalise*"]

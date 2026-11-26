@@ -1,0 +1,80 @@
+# Campaign Personalise
+
+Per-recipient personalisation for **ERPNext Email Campaigns**.
+
+ERPNext renders campaign emails once, against the *Email Group*, and reuses that body for every recipient. The result: `{{ doc.first_name|default('Friend', true) }}` becomes **"Dear Friend,"** for the whole list — even though every recipient has a Contact with a real name.
+
+This app fixes that by re-rendering each queued campaign email against its own **Contact**, just before the email enters the queue.
+
+Stock: `Dear Friend,` — with this app: `Dear Anna,`
+
+## Why this happens (the bug)
+
+In `erpnext/crm/doctype/email_campaign/email_campaign.py`, `send_mail()` does roughly:
+
+```python
+doc = frappe.get_doc(campaign_for, recipient)       # e.g. Email Group
+context = {**doc.as_dict(), "doc": doc}
+
+subject = frappe.render_template(email_template.subject, context)
+content = frappe.render_template(email_template.response_, context)
+
+frappe.sendmail(recipients=recipient_list, subject=subject, content=content, ...)
+```
+
+An Email Group has only `name` and `title` — no `first_name` — so `doc.first_name` is undefined, the `default` filter fires, and one rendered message goes to the entire list. There is no per-recipient merge in the stock pipeline.
+
+## How this app fixes it
+
+The app overrides the **Email Queue** controller (`override_doctype_class`). Campaign emails are queued with `reference_doctype = "Email Campaign"` and a `communication` that stores the `email_template`; for each such queue row the app:
+
+1. looks up the recipient's Contact (`Contact Email` → `Contact`),
+2. renders the template subject and body with `{**contact.as_dict(), "doc": contact}` so both `{{ doc.first_name }}` and `{{ first_name }}` work,
+3. replaces `<!--unsubscribe_url-->` with a **signed, per-recipient unsubscribe URL** (avoiding Frappe's quoted-printable placeholder substitution, which can soft-wrap the marker),
+4. rewrites the stored MIME message (subject, HTML part, text part) and disables Frappe's own unsubscribe footer for that queue row.
+
+Because it hooks the queue rather than the scheduler, it works regardless of worker ordering and needs no monkey-patching of ERPNext.
+
+## Requirements
+
+- Frappe / ERPNext **v15 or v16** (needs `Client`-side `Email Queue` fields listed below; tested against ERPNext 16.30.0 / Frappe 16.29.0).
+- Campaign emails sent through the standard Email Campaign scheduler, so the queue row carries `reference_doctype = "Email Campaign"` and a Communication with `email_template`.
+
+## Installation
+
+```bash
+bench get-app https://github.com/GliaX/campaign_personalise
+bench --site your.site install-app campaign_personalise
+```
+
+## Configuration
+
+Optional values for templates that use organisation placeholders. Add to `site_config.json`:
+
+```json
+"campaign_personalise": {
+  "organization_name": "Glia",
+  "organization_address": "123 Example St, Toronto, ON",
+  "disclaimer": "You are receiving this email because you support our work."
+}
+```
+
+These map to `{{ OrganizationName }}`, `{{ OrganizationAddress }}`, and `{{ Disclaimer }}` in the template context. `{{ UnsubscribeLink }}` is always supplied (a signed URL for the recipient).
+
+## Limitations
+
+- Only queue rows created from an **Email Campaign** with a linked Communication `email_template` are personalised. Other transactional mail is untouched.
+- The campaign's **Communication** record still stores one group-level rendered copy; per-recipient delivery tracking stays aggregated at the campaign level.
+- Rendering happens once per recipient at queue time, so large campaigns take proportionally longer to enqueue (a few minutes for thousands of recipients).
+- Emails already sitting in the queue before installing the app will keep their original content.
+- Subjects are personalised too, but only if the template subject contains tokens.
+
+## Tests
+
+```bash
+bench --site your.site run-tests --app campaign_personalise
+```
+
+## License
+
+MIT — see `license.txt`.
