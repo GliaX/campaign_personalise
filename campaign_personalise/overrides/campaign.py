@@ -1,6 +1,7 @@
 """Campaign validation: let the app own explicitly timed steps."""
 
 import frappe
+from frappe import _
 
 
 def validate_campaign(doc, method=None):
@@ -16,3 +17,7 @@ def validate_campaign(doc, method=None):
 	for row in doc.campaign_schedules:
 		if row.get("send_at"):
 			row.send_after_days = -1
+		elif row.send_after_days in (None, ""):
+			frappe.throw(
+				_("Campaign Email Schedule row {0}: set Send At or Send After Days.").format(row.idx)
+			)

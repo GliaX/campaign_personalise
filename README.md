@@ -68,6 +68,9 @@ These map to `{{ OrganizationName }}`, `{{ OrganizationAddress }}`, and `{{ Disc
 
 ## Limitations
 
+- **Schedule grid (v0.3.2):** Send At / Sent At are list-view columns,
+  Send After Days is no longer mandatory, and choosing Send At fills it with -1
+  automatically. Each row needs Send At or Send After Days.
 - **Per-step Send At (v0.3.0):** set an exact date/time on a Campaign Email
   Schedule row; a 5-minute scheduler sends it once, then stamps **Sent At**.
   Setting Send At forces Send After Days to -1 so the daily scheduler never
