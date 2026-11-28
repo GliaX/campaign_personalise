@@ -37,6 +37,18 @@ class TestRewriteMessage(unittest.TestCase):
 		html = next(p for p in msg.walk() if p.get_content_type() == "text/html")
 		self.assertIn("Dear Alice,", html.get_content())
 
+	def test_extra_headers_are_set(self):
+		out = rewrite_message(
+			SAMPLE, "Hello Alice", "<p>Dear Alice,</p>", "Dear Alice,",
+			extra_headers={
+				"List-Unsubscribe": "<https://example.com/api/method/unsubscribe?email=a%40b.c&_signature=x>",
+				"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+			},
+		)
+		msg = message_from_string(out, policy=policy.default)
+		self.assertIn("<https://example.com/api/method/unsubscribe", msg["List-Unsubscribe"])
+		self.assertEqual(msg["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click")
+
 	def test_quoted_printable_body_is_decoded_and_replaced(self):
 		import quopri
 

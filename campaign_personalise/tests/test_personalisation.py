@@ -83,6 +83,14 @@ class TestCampaignPersonalisation(FrappeTestCase):
 		self.assertIn("/api/method/frappe.email.queue.unsubscribe", queue.message)
 		self.assertNotIn("<!--unsubscribe_url-->", queue.message)
 
+	def test_list_unsubscribe_headers(self):
+		import email
+		queue = self._make_queue()
+		msg = email.message_from_string(queue.message)
+		self.assertIn("<http", msg["List-Unsubscribe"])
+		self.assertIn("unsubscribe", msg["List-Unsubscribe"])
+		self.assertEqual(msg["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click")
+
 	def test_non_campaign_queue_untouched(self):
 		queue = EmailQueue.new(
 			{

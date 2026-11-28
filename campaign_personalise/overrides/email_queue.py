@@ -22,6 +22,7 @@ from frappe.email.queue import get_unsubcribed_url
 from frappe.utils import cstr
 
 from campaign_personalise.overrides.mime import rewrite_message
+from campaign_personalise.api import one_click_url
 from campaign_personalise.utils import get_config
 
 UNSUBSCRIBE_METHOD = "/api/method/frappe.email.queue.unsubscribe"
@@ -90,8 +91,9 @@ class PersonalisedEmailQueue(EmailQueue):
 			add_css=True,
 		)
 		text = html_to_plain_text(html)
+		headers = self._list_unsubscribe_headers(recipient)
 
-		self.message = rewrite_message(self.message, subject, html, text)
+		self.message = rewrite_message(self.message, subject, html, text, extra_headers=headers)
 		# We inserted our own link; stop Frappe from appending another one.
 		self.add_unsubscribe_link = 0
 
@@ -126,6 +128,18 @@ class PersonalisedEmailQueue(EmailQueue):
 			target: config.get(source)
 			for source, target in CONFIG_MAP.items()
 			if config.get(source)
+		}
+
+	def _list_unsubscribe_headers(self, email: str) -> dict:
+		"""RFC 2369 / RFC 8058 headers for mailbox-provider unsubscribe buttons.
+
+		Frappe itself never emits these (and ``EmailBody.add_headers`` would
+		prefix them with ``X-``), so the queue row carries them directly.
+		"""
+		url = one_click_url(email, "Email Campaign", self.reference_name)
+		return {
+			"List-Unsubscribe": f"<{url}>",
+			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
 		}
 
 	def _unsubscribe_url(self, email: str) -> str:

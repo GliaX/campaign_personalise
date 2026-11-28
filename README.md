@@ -31,7 +31,12 @@ The app overrides the **Email Queue** controller (`override_doctype_class`). Cam
 1. looks up the recipient's Contact (`Contact Email` → `Contact`),
 2. renders the template subject and body with `{**contact.as_dict(), "doc": contact}` so both `{{ doc.first_name }}` and `{{ first_name }}` work,
 3. replaces `<!--unsubscribe_url-->` with a **signed, per-recipient unsubscribe URL** (avoiding Frappe's quoted-printable placeholder substitution, which can soft-wrap the marker),
-4. rewrites the stored MIME message (subject, HTML part, text part) and disables Frappe's own unsubscribe footer for that queue row.
+4. rewrites the stored MIME message (subject, HTML part, text part),
+5. adds standards-compliant **`List-Unsubscribe`** and **`List-Unsubscribe-Post:
+   List-Unsubscribe=One-Click`** headers, served by the app's own
+   `campaign_personalise.api.unsubscribe_one_click` endpoint (Frappe's built-in
+   verifier rejects POST, so its endpoint cannot be used for one-click),
+6. disables Frappe's own unsubscribe footer for that queue row.
 
 Because it hooks the queue rather than the scheduler, it works regardless of worker ordering and needs no monkey-patching of ERPNext.
 
@@ -63,7 +68,7 @@ These map to `{{ OrganizationName }}`, `{{ OrganizationAddress }}`, and `{{ Disc
 
 ## Limitations
 
-- Only queue rows created from an **Email Campaign** with a linked Communication `email_template` are personalised. Other transactional mail is untouched.
+- Only queue rows created from an **Email Campaign** with a linked Communication `email_template` are personalised. Other transactional mail — including per-contact Communication loops — is untouched (and still gets no List-Unsubscribe header).
 - The campaign's **Communication** record still stores one group-level rendered copy; per-recipient delivery tracking stays aggregated at the campaign level.
 - Rendering happens once per recipient at queue time, so large campaigns take proportionally longer to enqueue (a few minutes for thousands of recipients).
 - Emails already sitting in the queue before installing the app will keep their original content.
