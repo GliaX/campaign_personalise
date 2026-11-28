@@ -54,11 +54,27 @@ class PersonalisedEmailQueue(EmailQueue):
 	# ------------------------------------------------------------------ helpers
 
 	def _is_campaign_send(self) -> bool:
-		return bool(
-			self.reference_doctype == "Email Campaign"
-			and self.communication
-			and self.recipients
+		# Core campaign sends do not set reference_doctype on the queue row; the
+		# Communication they point at does, so resolve it from there.
+		return bool(self.communication and self.recipients and self._campaign_reference())
+
+	def _communication_details(self):
+		if not self.communication:
+			return None
+		return frappe.db.get_value(
+			"Communication",
+			self.communication,
+			["reference_doctype", "reference_name", "email_template"],
+			as_dict=True,
 		)
+
+	def _campaign_reference(self):
+		if self.reference_doctype == "Email Campaign" and self.reference_name:
+			return self.reference_name
+		communication = self._communication_details()
+		if communication and communication.reference_doctype == "Email Campaign":
+			return communication.reference_name
+		return None
 
 	def _get_template(self):
 		"""Return the Email Template used by the campaign, via its Communication."""
@@ -136,27 +152,20 @@ class PersonalisedEmailQueue(EmailQueue):
 		Frappe itself never emits these (and ``EmailBody.add_headers`` would
 		prefix them with ``X-``), so the queue row carries them directly.
 		"""
-		url = one_click_url(email, "Email Campaign", self.reference_name)
+		url = one_click_url(email, "Email Campaign", self._campaign_reference())
 		return {
 			"List-Unsubscribe": f"<{url}>",
 			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
 		}
 
 	def _unsubscribe_url(self, email: str) -> str:
+		reference = self._campaign_reference()
+		if not reference:
+			return ""
 		return get_unsubcribed_url(
 			"Email Campaign",
-			self.reference_name,
+			reference,
 			email,
 			UNSUBSCRIBE_METHOD,
 			None,
 		)
-
-		for part in msg.walk():
-			if part.get_content_maintype() == "multipart":
-				continue
-			if part.get_content_type() == "text/html":
-				part.set_content(html, subtype="html", charset="utf-8")
-			elif part.get_content_type() == "text/plain":
-				part.set_content(text, subtype="plain", charset="utf-8")
-
-		return msg.as_string()
