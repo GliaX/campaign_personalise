@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "campaign_personalise"
-version = "0.3.0"
+version = "0.3.1"
 description = "Per-recipient personalisation for ERPNext Email Campaigns"
 readme = "README.md"
 authors = [{ name = "Glia", email = "info@glia.org" }]

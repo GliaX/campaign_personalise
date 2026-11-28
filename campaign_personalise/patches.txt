@@ -1,2 +1,2 @@
-campaign_personalise.patches.v0_3.add_custom_fields
-campaign_personalise.patches.v0_3.add_send_now_button
+campaign_personalise.patches.v0_3_add_custom_fields
+campaign_personalise.patches.v0_3_send_now_button
