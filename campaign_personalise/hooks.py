@@ -11,3 +11,17 @@ app_license = "mit"
 override_doctype_class = {
 	"Email Queue": "campaign_personalise.overrides.email_queue.PersonalisedEmailQueue",
 }
+
+# Steps with an explicit Send At time are sent by the app's own scheduler, so
+# users are not limited to whole-day offsets from the campaign start.
+scheduler_events = {
+	"cron": {
+		"*/5 * * * *": ["campaign_personalise.tasks.send_due_campaign_steps"],
+	}
+}
+
+doc_events = {
+	"Campaign": {
+		"validate": "campaign_personalise.overrides.campaign.validate_campaign",
+	},
+}

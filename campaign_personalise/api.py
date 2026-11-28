@@ -72,3 +72,51 @@ def unsubscribe_one_click():
 		_("{0} has been unsubscribed.").format(frappe.bold(email)),
 		indicator_color="green",
 	)
+
+
+@frappe.whitelist()
+def get_campaign_steps(email_campaign: str):
+	"""List the campaign's steps and whether each one has been sent."""
+	from campaign_personalise.tasks import is_step_sent
+
+	doc = frappe.get_doc("Email Campaign", email_campaign)
+	frappe.has_permission("Email Campaign", "write", doc=doc, throw=True)
+
+	if not doc.campaign_name:
+		return []
+
+	campaign = frappe.get_doc("Campaign", doc.campaign_name)
+	steps = []
+	for row in campaign.campaign_schedules:
+		steps.append(
+			{
+				"email_template": row.email_template,
+				"send_at": str(row.get("send_at") or ""),
+				"sent": is_step_sent(doc, row),
+			}
+		)
+	return steps
+
+
+@frappe.whitelist()
+def send_campaign_step(email_campaign: str, email_template: str):
+	"""Send one campaign step immediately (the Send now button)."""
+	from campaign_personalise.tasks import is_step_sent, send_step
+
+	doc = frappe.get_doc("Email Campaign", email_campaign)
+	frappe.has_permission("Email Campaign", "write", doc=doc, throw=True)
+
+	if not doc.campaign_name:
+		frappe.throw(_("This Email Campaign has no Campaign linked to it."))
+
+	campaign = frappe.get_doc("Campaign", doc.campaign_name)
+	row = next(
+		(row for row in campaign.campaign_schedules if row.email_template == email_template), None
+	)
+	if not row:
+		frappe.throw(_("That step does not belong to this campaign."))
+	if is_step_sent(doc, row):
+		frappe.throw(_("This step has already been sent."))
+
+	communication = send_step(doc, campaign, row, manual=True)
+	return {"communication": communication}

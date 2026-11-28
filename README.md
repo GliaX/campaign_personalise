@@ -68,6 +68,13 @@ These map to `{{ OrganizationName }}`, `{{ OrganizationAddress }}`, and `{{ Disc
 
 ## Limitations
 
+- **Per-step Send At (v0.3.0):** set an exact date/time on a Campaign Email
+  Schedule row; a 5-minute scheduler sends it once, then stamps **Sent At**.
+  Setting Send At forces Send After Days to -1 so the daily scheduler never
+  sends the step twice.
+- **Send now (v0.3.0):** an Email Campaign form button lists the campaign's
+  unsent steps and queues a chosen one immediately. It marks the step sent and
+  disables the daily scheduler for it.
 - Only queue rows created from an **Email Campaign** with a linked Communication `email_template` are personalised. Other transactional mail — including per-contact Communication loops — is untouched (and still gets no List-Unsubscribe header).
 - The campaign's **Communication** record still stores one group-level rendered copy; per-recipient delivery tracking stays aggregated at the campaign level.
 - Rendering happens once per recipient at queue time, so large campaigns take proportionally longer to enqueue (a few minutes for thousands of recipients).
