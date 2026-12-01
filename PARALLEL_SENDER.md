@@ -114,6 +114,31 @@ Combined E4 delivery: 1,365 normal queue + 2,627 parallel = **3,992 of 4,005**;
 The campaign-step scheduler (`9k8tqk7cuj`) was then **paused** so E5/E5b cannot
 auto-fire through the slow queue before an explicit parallel send.
 
+## Scheduled parallel sending (v0.3.5+)
+
+Campaign Email Schedule rows now have:
+
+- **Send Via Parallel**
+- **Approve Parallel Send**
+- **Parallel Status** / **Parallel Plan** / **Parallel Prepared At**
+
+When **Send Via Parallel** is ticked:
+
+1. `parallel_tasks.prepare_parallel_plans` runs every 5 minutes and, for steps due
+   within the next 90 minutes, enqueues a plan render. The plan is written under
+   `private/files/parallel_plans/` and the row shows **Prepared**.
+2. `parallel_tasks.send_due_parallel_steps` runs every 5 minutes. It sends only
+   when **Approve Parallel Send** is ticked, the step is due, and the plan is fresh
+   (template modified and audience hash match).
+3. The send job calls `send_plan(..., confirm="YES", record=True)`, records the
+   Communication, stamps `Sent At`, clears approval, and never falls back to the
+   Email Queue.
+4. The old `send_due_campaign_steps` skips rows with **Send Via Parallel**.
+
+A stale plan, missing plan, or failed render is logged and **not sent**; it does
+not silently go through the old queue. Approval is cleared on failure so a human
+must re-approve.
+
 ## Plans generated 30 Nov 2026 (not sent)
 
 Pre-rendered plans live on the site PVC:
