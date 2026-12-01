@@ -127,9 +127,13 @@ def _mark_preparing(row, email_campaign):
 	return plan
 
 
-def _mark_failed(row, title, message):
+def _mark_failed(row, title, message, disable_parallel=False):
 	_set(row, "parallel_status", "Failed")
 	_set(row, "parallel_error", message[:1000])
+	if disable_parallel:
+		# With one checkbox there is no approval to clear; disable the route so
+		# a failed send is not retried every 5 minutes. A human must re-tick it.
+		_set(row, "parallel_send", 0)
 	frappe.db.commit()
 	frappe.log_error(title=title, message=message)
 
@@ -248,6 +252,7 @@ def send_due_parallel_steps():
 				row,
 				"Parallel send refused: plan not fresh",
 				f"Campaign {row.parent}, template {row.email_template}, plan {row.parallel_plan}",
+				disable_parallel=True,
 			)
 			continue
 
@@ -290,6 +295,7 @@ def send_parallel_step(
 			row,
 			"Parallel send refused: plan not fresh",
 			f"Campaign {campaign}, template {email_template}, plan {plan}",
+			disable_parallel=True,
 		)
 		return
 
@@ -320,6 +326,7 @@ def send_parallel_step(
 			"Parallel send failed",
 			f"Campaign {campaign}, template {email_template}, plan {plan}\n\n"
 			+ frappe.get_traceback(),
+			disable_parallel=True,
 		)
 	finally:
 		_release_lock(lock_key)
