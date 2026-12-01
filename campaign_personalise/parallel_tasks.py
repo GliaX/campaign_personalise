@@ -1,15 +1,15 @@
-"""T−90 preparation and approval-gated parallel sending for Campaign steps.
+"""T−90 preparation and parallel sending for Campaign steps.
 
-This is design A: the normal scheduler keeps running, but rows marked
-``parallel_send`` are prepared ahead of time and sent only after a human ticks
-``parallel_approved``. The old Email Queue path is skipped for those rows.
+Rows marked ``parallel_send`` are prepared ahead of time and sent at their
+Send At if the plan is fresh. ``parallel_send`` is both the routing choice and
+the approval; there is no second checkbox.
 
 Two cron tasks are registered in hooks.py:
 
 * ``prepare_parallel_plans`` — for steps due within the next 90 minutes, render a
   plan file if there is no fresh one.
-* ``send_due_parallel_steps`` — for approved, due steps, enqueue the parallel
-  send job. Never falls back to the Email Queue.
+* ``send_due_parallel_steps`` — for due steps, enqueue the parallel send job.
+  Never falls back to the Email Queue.
 
 The actual rendering/dispatch lives in ``parallel_sender.py``.
 """
@@ -20,6 +20,7 @@ import hashlib
 import json
 import re
 from datetime import timedelta
+from collections import Counter
 from pathlib import Path
 
 import frappe
@@ -123,14 +124,12 @@ def _mark_preparing(row, email_campaign):
 	plan = _plan_path(row.parent, row.email_template)
 	_set(row, "parallel_status", "Preparing")
 	_set(row, "parallel_plan", plan)
-	_set(row, "parallel_approved", 0)
-	_set(row, "parallel_approved_at", None)
 	return plan
 
 
 def _mark_failed(row, title, message):
 	_set(row, "parallel_status", "Failed")
-	_set(row, "parallel_approved", 0)
+	_set(row, "parallel_error", message[:1000])
 	frappe.db.commit()
 	frappe.log_error(title=title, message=message)
 
@@ -223,7 +222,7 @@ def send_due_parallel_steps():
 	now = now_datetime()
 	rows = frappe.get_all(
 		"Campaign Email Schedule",
-		filters={"parallel_send": 1, "parallel_approved": 1},
+		filters={"parallel_send": 1},
 		fields=[
 			"name",
 			"parent",
@@ -280,14 +279,10 @@ def send_parallel_step(
 	plan: str,
 	lock_key: str,
 ):
-	"""Approval-gated parallel send (worker job)."""
+	"""Parallel send worker job (Send Via Parallel is the approval)."""
 	row = _get_row(campaign, email_template)
 	if not row or row.sent_at:
 		_release_lock(lock_key)
-		return
-	if not row.get("parallel_approved"):
-		_release_lock(lock_key)
-		row.db_set("parallel_status", "Prepared")
 		return
 	if not _plan_fresh(row):
 		_release_lock(lock_key)
@@ -305,13 +300,19 @@ def send_parallel_step(
 			concurrency=CONCURRENCY,
 			record=True,
 		)
+		counts = _result_counts(result.get("results"))
+		_set(row, "parallel_sent_count", counts.get("sent", 0))
+		_set(row, "parallel_failed_count", counts.get("failed", 0))
+		_set(row, "parallel_skipped_count", result.get("skipped", 0))
+		_set(row, "parallel_completed_at", now_datetime())
+		_set(row, "parallel_result_file", result.get("results") or "")
 		if result.get("failed"):
 			raise frappe.ValidationError(
 				f"{result['failed']} recipients failed; see {result.get('results')}"
 			)
-		row.db_set("parallel_status", "Sent")
-		row.db_set("parallel_approved", 0)
-		row.db_set("sent_at", now_datetime())
+		_set(row, "parallel_status", "Sent")
+		_set(row, "parallel_error", "")
+		_set(row, "sent_at", now_datetime())
 		frappe.db.commit()
 	except Exception:
 		_mark_failed(
@@ -322,6 +323,19 @@ def send_parallel_step(
 		)
 	finally:
 		_release_lock(lock_key)
+
+
+def _result_counts(result_path: str | None) -> dict:
+	if not result_path or not Path(result_path).exists():
+		return {}
+	counts = Counter()
+	with open(result_path, encoding="utf-8") as fh:
+		for line in fh:
+			try:
+				counts[json.loads(line).get("status") or "unknown"] += 1
+			except Exception:
+				continue
+	return dict(counts)
 
 
 def _get_row(campaign: str, email_template: str):
