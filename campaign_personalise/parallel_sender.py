@@ -535,6 +535,12 @@ def send_plan(
 			except queue.Empty:
 				break
 			msg = message_from_bytes(base64.b64decode(row["message_b64"]), policy=policy.default)
+			# The plan is rendered at T-90; stamp the real send time instead of
+			# freezing the render-time Date header into the delivered message.
+			try:
+				msg.replace_header("Date", formatdate(localtime=True))
+			except KeyError:
+				msg["Date"] = formatdate(localtime=True)
 			ok = False
 			err = None
 			for attempt in range(2):
