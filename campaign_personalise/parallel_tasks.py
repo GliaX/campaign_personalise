@@ -72,8 +72,9 @@ def _plan_status(row) -> str:
 
 def _set(row, field: str, value):
 	"""Set a field on a child document or a get_all dict row."""
-	if hasattr(row, "db_set"):
-		row.db_set(field, value)
+	setter = getattr(row, "db_set", None)
+	if callable(setter):
+		setter(field, value)
 	else:
 		frappe.db.set_value("Campaign Email Schedule", row["name"], field, value)
 
