@@ -16,7 +16,11 @@ override_doctype_class = {
 # users are not limited to whole-day offsets from the campaign start.
 scheduler_events = {
 	"cron": {
-		"*/5 * * * *": ["campaign_personalise.tasks.send_due_campaign_steps"],
+		"*/5 * * * *": [
+			"campaign_personalise.tasks.send_due_campaign_steps",
+			"campaign_personalise.parallel_tasks.prepare_parallel_plans",
+			"campaign_personalise.parallel_tasks.send_due_parallel_steps",
+		],
 	}
 }
 

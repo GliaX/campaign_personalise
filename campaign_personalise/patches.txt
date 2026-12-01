@@ -1,3 +1,4 @@
 campaign_personalise.patches.v0_3_add_custom_fields
 campaign_personalise.patches.v0_3_send_now_button
 campaign_personalise.patches.v0_3_2_schedule_ui
+campaign_personalise.patches.v0_3_5_parallel_sender

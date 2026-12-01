@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime
+import hashlib
 import json
 import os
 import queue
@@ -170,6 +171,8 @@ class PlanMeta:
 	sender: str
 	created: str
 	recipients: int
+	template_modified: str
+	group_hash: str
 
 
 def _group_name(email_campaign: str) -> str:
@@ -193,6 +196,11 @@ def _active_group_members(group: str) -> list[str]:
 			seen.add(email.lower())
 			out.append(email)
 	return out
+
+
+def group_hash(group: str) -> str:
+	emails = sorted({cstr(e).strip().lower() for e in _active_group_members(group) if cstr(e).strip()})
+	return hashlib.sha256("\n".join(emails).encode("utf-8")).hexdigest()
 
 
 def _globally_unsubscribed(email: str) -> bool:
@@ -258,6 +266,8 @@ def plan(
 		sender=sender,
 		created=str(now_datetime()),
 		recipients=rendered,
+		template_modified=str(template.modified or ""),
+		group_hash=group_hash(_group_name(email_campaign)),
 	)
 	meta_path = path.with_suffix(path.suffix + ".meta.json")
 	meta_path.write_text(json.dumps(meta.__dict__, indent=2), encoding="utf-8")

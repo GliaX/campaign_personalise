@@ -61,6 +61,9 @@ def send_due_campaign_steps():
 		campaign = frappe.get_doc("Campaign", email_campaign.campaign_name)
 
 		for row in campaign.campaign_schedules:
+			if row.get("parallel_send"):
+				# This step is handled by the approval-gated parallel sender.
+				continue
 			if not row.get("send_at") or row.get("sent_at"):
 				continue
 			if get_datetime(row.send_at) > now:
