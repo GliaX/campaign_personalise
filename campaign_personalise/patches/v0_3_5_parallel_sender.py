@@ -24,6 +24,13 @@ FIELDS = [
 		"The flag is cleared automatically after sending or if the plan is stale.",
 	},
 	{
+		"fieldname": "parallel_approved_at",
+		"label": "Parallel Approved At",
+		"fieldtype": "Datetime",
+		"read_only": 1,
+		"insert_after": "parallel_approved",
+	},
+	{
 		"fieldname": "parallel_status",
 		"label": "Parallel Status",
 		"fieldtype": "Data",
