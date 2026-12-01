@@ -116,28 +116,32 @@ auto-fire through the slow queue before an explicit parallel send.
 
 ## Scheduled parallel sending (v0.3.5+)
 
-Campaign Email Schedule rows now have:
-
-- **Send Via Parallel**
-- **Approve Parallel Send**
-- **Parallel Status** / **Parallel Plan** / **Parallel Prepared At**
+Campaign Email Schedule rows have one relevant checkbox: **Send Via Parallel**.
+That checkbox is both the routing choice and the approval — no second gate.
 
 When **Send Via Parallel** is ticked:
 
 1. `parallel_tasks.prepare_parallel_plans` runs every 5 minutes and, for steps due
    within the next 90 minutes, enqueues a plan render. The plan is written under
    `private/files/parallel_plans/` and the row shows **Prepared**.
-2. `parallel_tasks.send_due_parallel_steps` runs every 5 minutes. It sends only
-   when **Approve Parallel Send** is ticked, the step is due, and the plan is fresh
-   (template modified and audience hash match).
+2. `parallel_tasks.send_due_parallel_steps` runs every 5 minutes. It sends when the
+   step is due and the plan is fresh (template modified and audience hash match).
 3. The send job calls `send_plan(..., confirm="YES", record=True)`, records the
-   Communication, stamps `Sent At`, clears approval, and never falls back to the
-   Email Queue.
+   Communication, stamps `Sent At`, stores sent/failed/skipped counts, and never
+   falls back to the Email Queue.
 4. The old `send_due_campaign_steps` skips rows with **Send Via Parallel**.
 
-A stale plan, missing plan, or failed render is logged and **not sent**; it does
-not silently go through the old queue. Approval is cleared on failure so a human
-must re-approve.
+A stale plan, missing plan, or failed render is logged and **not sent**. If a send
+fails or a stale plan is refused, **Send Via Parallel is switched off** so it does
+not auto-retry every 5 minutes; a human must re-tick after fixing the cause.
+
+## Reporting
+
+Rows carry **Parallel Status**, **Parallel Sent**, **Parallel Failed**,
+**Parallel Skipped**, **Parallel Result File**, **Parallel Error** and
+**Parallel Completed At**. The Campaign form has a **Parallel Send Report** button
+showing all parallel rows and their counts/errors. The per-recipient log remains
+in the `.results.jsonl` file next to the plan.
 
 ## Plans generated 30 Nov 2026 (not sent)
 
